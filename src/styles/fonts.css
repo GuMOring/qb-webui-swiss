@@ -1,0 +1,11 @@
+/* Local Self-Hosted Variable Fonts — Zero External CDN (Strict qBittorrent CSP Compliant)
+ * Final V3.1 Plan B Typography Stack (Continuous wght 100..900 — Zero Synthetic Bold):
+ *   - Geist Variable        : Brand, Hero Speeds, English Titles & UI
+ *   - Noto Sans SC Variable : Chinese Titles, Navigation, Status & Body
+ *   - Geist Mono Variable   : File Size, Speeds, Percentages, Sequence Index, Season/Episode, Hash/IP/Port
+ * Open-source SIL OFL 1.1 licenses preserved in public/licenses/fonts/.
+ */
+
+@import '@fontsource-variable/geist';
+@import '@fontsource-variable/geist-mono';
+@import '@fontsource-variable/noto-sans-sc';

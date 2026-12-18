@@ -1,0 +1,427 @@
+/* ============================================================================
+ * qBittorrent WebUI V3.1 — Final Typography Design Tokens (Plan B Locked)
+ * Stack: Geist Variable + Noto Sans SC Variable + Geist Mono Variable
+ * - Continuous wght 100..900 across all 3 self-hosted WOFF2 variable fonts.
+ * - Strictly forbids browser synthetic bold / faux italic (font-synthesis: none).
+ * - Automatic dark-mode optical weight compensation (-35 to -45 wght units).
+ * ============================================================================ */
+
+:root {
+  font-synthesis: none;
+  font-synthesis-weight: none;
+  font-synthesis-style: none;
+  font-optical-sizing: auto;
+
+  /* --- Font Family Roles --- */
+  --font-brand: 'Geist Variable', sans-serif;
+  --font-speed-hero: 'Geist Variable', sans-serif;
+  --font-speed-unit: 'Geist Variable', sans-serif;
+  --font-ui-en: 'Geist Variable', 'Noto Sans SC Variable', sans-serif;
+  --font-ui-zh: 'Noto Sans SC Variable', 'Geist Variable', sans-serif;
+  --font-data-list: 'Geist Mono Variable', ui-monospace, monospace;
+  --font-data-mobile: 'Geist Mono Variable', ui-monospace, monospace;
+  --font-tech-mono: 'Geist Mono Variable', ui-monospace, monospace;
+
+  /* --- Semantic Raw Filename Color --- */
+  --color-raw-filename: #666666;
+
+  /* --- Desktop & Responsive Type Scale --- */
+  --type-brand-size-desktop: 36px;
+  --type-brand-size-tablet: 28px;
+  --type-brand-size-mobile: 26px;
+  --type-brand-weight: 800;
+  --type-brand-tracking: -0.035em;
+
+  /* 5vw hits exact 72px at 1440px while gracefully adapting across 1024px–1920px */
+  --type-speed-hero-size-desktop: clamp(46px, 5vw, 76px);
+  --type-speed-hero-size-tablet: 42px;
+  --type-speed-hero-size-mobile: 32px;
+  --type-speed-hero-weight: 750;
+  --type-speed-hero-tracking: -0.035em;
+
+  --type-speed-unit-size-desktop: 20px;
+  --type-speed-unit-size-tablet: 16px;
+  --type-speed-unit-size-mobile: 12px;
+  --type-speed-unit-weight: 600;
+
+  --type-section-title-size-desktop: 44px;
+  --type-section-title-size-tablet: 34px;
+  --type-section-title-weight: 800;
+  --type-section-title-tracking: -0.025em;
+
+  --type-nav-size-desktop: 18px;
+  --type-nav-size-tablet: 16px;
+  --type-nav-weight: 600;
+  --type-nav-active-weight: 600;
+
+  --type-title-en-size-desktop: 20px;
+  --type-title-zh-size-desktop: 19px;
+  --type-title-en-size-tablet: 18px;
+  --type-title-zh-size-tablet: 17px;
+  --type-title-en-size-mobile: 19px;
+  --type-title-zh-size-mobile: 18px;
+  --type-title-weight: 600;
+  --type-title-en-tracking: -0.015em;
+  --type-title-zh-tracking: 0em;
+
+  --type-title-year-weight: 450;
+  --type-title-year-scale: 0.875em;
+  --type-title-meta-weight: 500;
+  --type-title-meta-scale: 0.86em;
+
+  --type-raw-size-desktop: 14px;
+  --type-raw-size-mobile: 13px;
+  --type-raw-weight: 400;
+
+  --type-data-size-desktop: 15px;
+  --type-data-size-mobile: 14px;
+  --type-data-weight: 500;
+
+  --type-percent-size-desktop: 14px;
+  --type-percent-weight: 500;
+
+  --type-status-size-desktop: 15px;
+  --type-status-size-mobile: 14px;
+  --type-status-weight: 500;
+
+  --type-index-size-desktop: 16px;
+  --type-index-weight: 500;
+
+  --type-bottom-nav-size: 12px;
+  --type-bottom-nav-weight: 500;
+  --type-bottom-nav-active-weight: 600;
+}
+
+/* ============================================================================
+ * Dark Mode Optical Weight Compensation
+ * Counters white-on-black halation (-35 to -45 continuous wght units)
+ * ============================================================================ */
+:root[data-theme='dark'],
+.dark {
+  --color-raw-filename: #a3a3a3;
+  --type-brand-weight: 760;
+  --type-speed-hero-weight: 710;
+  --type-speed-unit-weight: 565;
+  --type-section-title-weight: 755;
+  --type-title-weight: 565;
+  --type-title-year-weight: 430;
+}
+
+/* ============================================================================
+ * Narrow Mobile Protection (320px & 360px):
+ * Falls back mobile data row from Geist Mono to tabular-nums Geist Variable so
+ * 999.99 MiB/s / 925.80 KiB/s never crowd or overflow on 320–360px screens.
+ * ============================================================================ */
+@media (max-width: 369px) {
+  :root {
+    --font-data-mobile: var(--font-ui-en);
+  }
+}
+
+/* ============================================================================
+ * Semantic Typography Utility Classes (Single Source of Truth)
+ * ============================================================================ */
+.type-numeric {
+  font-variant-numeric: tabular-nums lining-nums;
+}
+
+.type-brand-desktop {
+  font-family: var(--font-brand);
+  font-size: var(--type-brand-size-desktop);
+  font-weight: var(--type-brand-weight);
+  letter-spacing: var(--type-brand-tracking);
+  line-height: 1;
+}
+
+.type-brand-tablet {
+  font-family: var(--font-brand);
+  font-size: var(--type-brand-size-tablet);
+  font-weight: var(--type-brand-weight);
+  letter-spacing: var(--type-brand-tracking);
+  line-height: 1;
+}
+
+.type-brand-mobile {
+  font-family: var(--font-brand);
+  font-size: var(--type-brand-size-mobile);
+  font-weight: var(--type-brand-weight);
+  letter-spacing: var(--type-brand-tracking);
+  line-height: 1;
+}
+
+.type-brand-mobile-sm {
+  font-family: var(--font-brand);
+  font-size: 22px;
+  font-weight: var(--type-brand-weight);
+  letter-spacing: var(--type-brand-tracking);
+  line-height: 1;
+}
+
+.type-speed-hero-desktop {
+  font-family: var(--font-speed-hero);
+  font-size: var(--type-speed-hero-size-desktop);
+  font-weight: var(--type-speed-hero-weight);
+  letter-spacing: var(--type-speed-hero-tracking);
+  line-height: 0.94;
+  font-variant-numeric: tabular-nums lining-nums;
+}
+
+.type-speed-hero-tablet {
+  font-family: var(--font-speed-hero);
+  font-size: var(--type-speed-hero-size-tablet);
+  font-weight: var(--type-speed-hero-weight);
+  letter-spacing: var(--type-speed-hero-tracking);
+  line-height: 0.94;
+  font-variant-numeric: tabular-nums lining-nums;
+}
+
+.type-speed-hero-mobile {
+  font-family: var(--font-speed-hero);
+  font-size: var(--type-speed-hero-size-mobile);
+  font-weight: var(--type-speed-hero-weight);
+  letter-spacing: var(--type-speed-hero-tracking);
+  line-height: 1;
+  font-variant-numeric: tabular-nums lining-nums;
+}
+
+.type-speed-hero-mobile-sm {
+  font-family: var(--font-speed-hero);
+  font-size: 23px;
+  font-weight: var(--type-speed-hero-weight);
+  letter-spacing: var(--type-speed-hero-tracking);
+  line-height: 1;
+  font-variant-numeric: tabular-nums lining-nums;
+}
+
+.type-speed-unit-desktop {
+  font-family: var(--font-speed-unit);
+  font-size: var(--type-speed-unit-size-desktop);
+  font-weight: var(--type-speed-unit-weight);
+  letter-spacing: -0.01em;
+  line-height: 1;
+}
+
+.type-speed-unit-tablet {
+  font-family: var(--font-speed-unit);
+  font-size: var(--type-speed-unit-size-tablet);
+  font-weight: var(--type-speed-unit-weight);
+  letter-spacing: -0.01em;
+  line-height: 1;
+}
+
+.type-speed-unit-mobile {
+  font-family: var(--font-speed-unit);
+  font-size: var(--type-speed-unit-size-mobile);
+  font-weight: var(--type-speed-unit-weight);
+  letter-spacing: -0.01em;
+  line-height: 1;
+}
+
+.type-speed-unit-mobile-sm {
+  font-family: var(--font-speed-unit);
+  font-size: 10.5px;
+  font-weight: var(--type-speed-unit-weight);
+  line-height: 1;
+}
+
+.type-section-title-desktop {
+  font-family: var(--font-ui-zh);
+  font-size: var(--type-section-title-size-desktop);
+  font-weight: var(--type-section-title-weight);
+  letter-spacing: var(--type-section-title-tracking);
+  line-height: 0.96;
+}
+
+.type-section-title-tablet {
+  font-family: var(--font-ui-zh);
+  font-size: var(--type-section-title-size-tablet);
+  font-weight: var(--type-section-title-weight);
+  letter-spacing: var(--type-section-title-tracking);
+  line-height: 0.96;
+}
+
+.type-nav-desktop {
+  font-family: var(--font-ui-zh);
+  font-size: var(--type-nav-size-desktop);
+  font-weight: var(--type-nav-weight);
+}
+
+.type-nav-desktop-active {
+  font-family: var(--font-ui-zh);
+  font-size: var(--type-nav-size-desktop);
+  font-weight: var(--type-nav-active-weight);
+}
+
+.type-nav-tablet {
+  font-family: var(--font-ui-zh);
+  font-size: var(--type-nav-size-tablet);
+  font-weight: var(--type-nav-weight);
+}
+
+.type-nav-tablet-active {
+  font-family: var(--font-ui-zh);
+  font-size: var(--type-nav-size-tablet);
+  font-weight: var(--type-nav-active-weight);
+}
+
+.type-title-en-desktop {
+  font-family: var(--font-ui-en);
+  font-size: var(--type-title-en-size-desktop);
+  font-weight: var(--type-title-weight);
+  letter-spacing: var(--type-title-en-tracking);
+  line-height: 1.3;
+}
+
+.type-title-zh-desktop {
+  font-family: var(--font-ui-zh);
+  font-size: var(--type-title-zh-size-desktop);
+  font-weight: var(--type-title-weight);
+  letter-spacing: var(--type-title-zh-tracking);
+  line-height: 1.32;
+}
+
+.type-title-en-tablet {
+  font-family: var(--font-ui-en);
+  font-size: var(--type-title-en-size-tablet);
+  font-weight: var(--type-title-weight);
+  letter-spacing: var(--type-title-en-tracking);
+  line-height: 1.3;
+}
+
+.type-title-zh-tablet {
+  font-family: var(--font-ui-zh);
+  font-size: var(--type-title-zh-size-tablet);
+  font-weight: var(--type-title-weight);
+  letter-spacing: var(--type-title-zh-tracking);
+  line-height: 1.32;
+}
+
+.type-title-en-mobile {
+  font-family: var(--font-ui-en);
+  font-size: var(--type-title-en-size-mobile);
+  font-weight: var(--type-title-weight);
+  letter-spacing: var(--type-title-en-tracking);
+  line-height: 1.28;
+}
+
+.type-title-zh-mobile {
+  font-family: var(--font-ui-zh);
+  font-size: var(--type-title-zh-size-mobile);
+  font-weight: var(--type-title-weight);
+  letter-spacing: var(--type-title-zh-tracking);
+  line-height: 1.3;
+}
+
+.type-title-en-mobile-sm {
+  font-family: var(--font-ui-en);
+  font-size: 17px;
+  font-weight: var(--type-title-weight);
+  letter-spacing: var(--type-title-en-tracking);
+  line-height: 1.28;
+}
+
+.type-title-zh-mobile-sm {
+  font-family: var(--font-ui-zh);
+  font-size: 16.5px;
+  font-weight: var(--type-title-weight);
+  letter-spacing: var(--type-title-zh-tracking);
+  line-height: 1.3;
+}
+
+.type-title-year {
+  font-family: var(--font-ui-en);
+  font-size: var(--type-title-year-scale);
+  font-weight: var(--type-title-year-weight);
+  color: var(--color-text-secondary);
+  letter-spacing: 0;
+  font-variant-numeric: tabular-nums lining-nums;
+}
+
+.type-title-meta {
+  font-family: var(--font-data-list);
+  font-size: var(--type-title-meta-scale);
+  font-weight: var(--type-title-meta-weight);
+  color: var(--color-text-secondary);
+  letter-spacing: 0;
+  font-variant-numeric: tabular-nums lining-nums;
+}
+
+.type-raw-desktop {
+  font-family: var(--font-ui-en);
+  font-size: var(--type-raw-size-desktop);
+  font-weight: var(--type-raw-weight);
+  color: var(--color-raw-filename);
+  line-height: 1.35;
+}
+
+.type-raw-mobile {
+  font-family: var(--font-ui-en);
+  font-size: var(--type-raw-size-mobile);
+  font-weight: var(--type-raw-weight);
+  color: var(--color-raw-filename);
+  line-height: 1.35;
+}
+
+.type-data-desktop {
+  font-family: var(--font-data-list);
+  font-size: var(--type-data-size-desktop);
+  font-weight: var(--type-data-weight);
+  font-variant-numeric: tabular-nums lining-nums;
+  letter-spacing: -0.01em;
+}
+
+.type-data-mobile {
+  font-family: var(--font-data-mobile);
+  font-size: var(--type-data-size-mobile);
+  font-weight: var(--type-data-weight);
+  font-variant-numeric: tabular-nums lining-nums;
+  letter-spacing: -0.015em;
+}
+
+.type-data-mobile-sm {
+  font-family: var(--font-data-mobile);
+  font-size: 13px;
+  font-weight: var(--type-data-weight);
+  font-variant-numeric: tabular-nums lining-nums;
+  letter-spacing: -0.015em;
+}
+
+.type-percent-desktop {
+  font-family: var(--font-data-list);
+  font-size: var(--type-percent-size-desktop);
+  font-weight: var(--type-percent-weight);
+  font-variant-numeric: tabular-nums lining-nums;
+}
+
+.type-status-desktop {
+  font-family: var(--font-ui-zh);
+  font-size: var(--type-status-size-desktop);
+  font-weight: var(--type-status-weight);
+}
+
+.type-status-mobile {
+  font-family: var(--font-ui-zh);
+  font-size: var(--type-status-size-mobile);
+  font-weight: var(--type-status-weight);
+}
+
+.type-index-desktop {
+  font-family: var(--font-data-list);
+  font-size: var(--type-index-size-desktop);
+  font-weight: var(--type-index-weight);
+  font-variant-numeric: tabular-nums lining-nums;
+}
+
+.type-bottom-nav {
+  font-family: var(--font-ui-zh);
+  font-size: var(--type-bottom-nav-size);
+  font-weight: var(--type-bottom-nav-weight);
+  line-height: 1;
+}
+
+.type-bottom-nav-active {
+  font-family: var(--font-ui-zh);
+  font-size: var(--type-bottom-nav-size);
+  font-weight: var(--type-bottom-nav-active-weight);
+  line-height: 1;
+}
