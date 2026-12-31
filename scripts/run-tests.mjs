@@ -349,10 +349,27 @@ async function main() {
           });
           await prodPage.getByRole('button', { name: '传输', exact: true }).waitFor({ timeout: 10000 });
           await prodPage.waitForTimeout(600);
+          assert.equal(
+            prodPage.url(),
+            `http://127.0.0.1:${isoPort}/`,
+            '生产模式启动后应清理 URL 中的旧 hash 与调试参数，保持纯地址格式',
+          );
           const text = await prodPage.locator('body').innerText();
           assert.doesNotMatch(text, /CommonCrawl-2026|tracker\.hdsky\.me/, '生产包中 ?mock=1 不得启用演示数据');
           assert.equal(prodPageErrors.length, 0, `生产包页面异常: ${prodPageErrors.join('; ')}`);
           assert.equal(failedResources.length, 0, `生产包静态资源异常: ${failedResources.join(', ')}`);
+
+          // Desktop section switching must keep clean URL and support browser back
+          await prodPage.getByRole('button', { name: '设置', exact: true }).click();
+          await prodPage.waitForTimeout(200);
+          assert.equal(
+            prodPage.url(),
+            `http://127.0.0.1:${isoPort}/`,
+            '桌面端切换侧栏不得污染 URL 地址',
+          );
+          await prodPage.goBack();
+          await prodPage.waitForTimeout(200);
+          assert.equal(prodPage.url(), `http://127.0.0.1:${isoPort}/`);
 
           // Verify zero horizontal overflow & local webfont loaded
           const layoutInfo = await prodPage.evaluate(async () => {
@@ -552,6 +569,11 @@ async function main() {
 
             await mobPage.getByText('isolated-regression-sample.bin').click();
             await mobPage.locator('[data-role="torrent-dl-limit"]').waitFor({ state: 'visible', timeout: 5000 });
+            assert.equal(
+              mobPage.url(),
+              `${devSrv.url}/`,
+              '移动端打开详情不得将 ?detail= 或 #/ 写入地址栏',
+            );
             await mobPage.getByRole('button', { name: '修改限速' }).click();
             await mobPage.getByLabel('单种子上传限速数值').fill('1.5');
             await mobPage.getByLabel('上传限速单位').selectOption('MiB/s');
@@ -568,6 +590,93 @@ async function main() {
             assert.equal(mobErrors.length, 0, `移动端联调出现页面异常: ${mobErrors.join('; ')}`);
           } finally {
             await mobPage.close();
+          }
+
+          // Production mobile regression directly against real qBittorrent v5.0.4:
+          // verify clean IP:PORT URL across detail/reload/back/settings & self-healing of stale ?detail= URLs
+          const prodMobPage = await browser.newPage({ viewport: { width: 390, height: 844 } });
+          const prodMobErrors = [];
+          const prodMobHttpErrors = [];
+          prodMobPage.on('pageerror', (e) => prodMobErrors.push(String(e)));
+          prodMobPage.on('response', (res) => {
+            if (res.status() >= 400 && !res.url().includes('favicon')) {
+              prodMobHttpErrors.push(`${res.status()} ${res.url()}`);
+            }
+          });
+          const prodBaseUrl = `http://127.0.0.1:${isoPort}/`;
+          try {
+            await prodMobPage.goto(prodBaseUrl, { waitUntil: 'domcontentloaded' });
+            await prodMobPage.getByText('isolated-regression-sample.bin').waitFor({ timeout: 10000 });
+            assert.equal(prodMobPage.url(), prodBaseUrl);
+
+            // Open detail on mobile -> URL must stay clean IP:PORT/ (no ?detail= or #/torrents)
+            await prodMobPage.getByText('isolated-regression-sample.bin').click();
+            await prodMobPage.getByRole('button', { name: '返回' }).waitFor({ state: 'visible', timeout: 5000 });
+            assert.equal(prodMobPage.url(), prodBaseUrl, '移动端生产包打开详情不得产生 ?detail= URL');
+
+            // Refresh while on mobile detail -> must return 200 OK, keep clean URL, and preserve detail view
+            await prodMobPage.reload({ waitUntil: 'domcontentloaded' });
+            await prodMobPage.getByRole('button', { name: '返回' }).waitFor({ state: 'visible', timeout: 10000 });
+            assert.equal(prodMobPage.url(), prodBaseUrl, '移动端详情页刷新后地址栏必须保持纯 IP:端口');
+            assert.match(await prodMobPage.locator('body').innerText(), /isolated-regression-sample\.bin/);
+
+            // UI Back after reload -> returns to list without exiting WebUI or polluting URL
+            await prodMobPage.getByRole('button', { name: '返回' }).click();
+            await prodMobPage.locator('nav[aria-label="底部导航"]').waitFor({ state: 'visible', timeout: 5000 });
+            assert.equal(prodMobPage.url(), prodBaseUrl);
+
+            // Open detail again & test native browser Back gesture (goBack)
+            await prodMobPage.getByText('isolated-regression-sample.bin').click();
+            await prodMobPage.getByRole('button', { name: '返回' }).waitFor({ state: 'visible', timeout: 5000 });
+            await prodMobPage.goBack();
+            await prodMobPage.locator('nav[aria-label="底部导航"]').waitFor({ state: 'visible', timeout: 5000 });
+            assert.equal(prodMobPage.url(), prodBaseUrl);
+
+            // More -> Settings -> reload -> Back returns to More with clean URL
+            await prodMobPage.getByRole('button', { name: '更多', exact: true }).click();
+            await prodMobPage.getByRole('button', { name: /偏好设置/ }).click();
+            await prodMobPage.getByRole('button', { name: '返回', exact: true }).waitFor({ state: 'visible', timeout: 5000 });
+            assert.equal(prodMobPage.url(), prodBaseUrl);
+            await prodMobPage.reload({ waitUntil: 'domcontentloaded' });
+            await prodMobPage.getByRole('button', { name: '返回', exact: true }).waitFor({ state: 'visible', timeout: 10000 });
+            assert.equal(prodMobPage.url(), prodBaseUrl);
+            await prodMobPage.getByRole('button', { name: '返回', exact: true }).click();
+            await prodMobPage.getByRole('button', { name: /执行日志/ }).waitFor({ state: 'visible', timeout: 5000 });
+            assert.equal(prodMobPage.url(), prodBaseUrl);
+
+            // Legacy/stale polluted URLs (`/?detail=<hash>` and `/#/torrents?detail=<hash>`) must self-heal
+            for (const staleUrl of [
+              `${prodBaseUrl}?detail=${infoHash}`,
+              `${prodBaseUrl}#/torrents?detail=${infoHash}`,
+            ]) {
+              const stalePage = await browser.newPage({ viewport: { width: 390, height: 844 } });
+              const staleHttpErrors = [];
+              stalePage.on('response', (res) => {
+                if (res.status() >= 400 && !res.url().includes('favicon')) {
+                  staleHttpErrors.push(`${res.status()} ${res.url()}`);
+                }
+              });
+              try {
+                await stalePage.goto(staleUrl, { waitUntil: 'domcontentloaded' });
+                await stalePage.getByRole('button', { name: '返回' }).waitFor({ state: 'visible', timeout: 10000 });
+                assert.equal(stalePage.url(), prodBaseUrl, `旧链接 ${staleUrl} 应自动清理为纯 IP:端口`);
+                await stalePage.reload({ waitUntil: 'domcontentloaded' });
+                await stalePage.getByRole('button', { name: '返回' }).waitFor({ state: 'visible', timeout: 10000 });
+                assert.equal(stalePage.url(), prodBaseUrl);
+                // Deep-linked tab UI Back must return to torrent list instead of exiting the tab
+                await stalePage.getByRole('button', { name: '返回' }).click();
+                await stalePage.locator('nav[aria-label="底部导航"]').waitFor({ state: 'visible', timeout: 5000 });
+                assert.equal(stalePage.url(), prodBaseUrl);
+                assert.equal(staleHttpErrors.length, 0, `旧链接刷新出现 HTTP 错误: ${staleHttpErrors.join(', ')}`);
+              } finally {
+                await stalePage.close();
+              }
+            }
+
+            assert.equal(prodMobErrors.length, 0, `生产包移动端异常: ${prodMobErrors.join('; ')}`);
+            assert.equal(prodMobHttpErrors.length, 0, `生产包移动端 HTTP 异常: ${prodMobHttpErrors.join(', ')}`);
+          } finally {
+            await prodMobPage.close();
           }
 
           // Delete test torrent via dev proxy (keep files) & confirm removed

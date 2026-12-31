@@ -158,9 +158,159 @@ type AuthState = 'checking' | 'unauthenticated' | 'authenticated' | 'network_err
 
 const LIVE_SYNC_BACKOFF_MS = [1500, 3000, 6000, 15000, 30000];
 
+const VALID_SECTIONS: NavSection[] = ['torrents', 'rss', 'search', 'logs', 'settings'];
+const VALID_MOBILE_TABS: MobileTab[] = ['torrents', 'rss', 'search', 'more'];
+const VALID_INSPECTOR_TABS: InspectorTab[] = [
+  'general',
+  'trackers',
+  'peers',
+  'files',
+  'http',
+  'speed',
+];
+
+const ROUTE_QUERY_KEYS = [
+  'detail',
+  'tab',
+  'modal',
+  'filter',
+  'scroll',
+  'view',
+  'wave',
+  'mock',
+  'dataset',
+  'stress',
+  'dl',
+  'up',
+  'batch',
+  'sheet',
+  'freeze',
+] as const;
+
+interface QbHistoryState {
+  qbNav: true;
+  entryId: number;
+  section: NavSection;
+  mobileTab: MobileTab;
+  overlay: MobileOverlayV3;
+  prevOverlay: MobileOverlayV3;
+  pushedOverlay: boolean;
+}
+
+let historyEntrySeq = Date.now() * 1000;
+function nextHistoryEntryId(): number {
+  historyEntrySeq += 1;
+  return historyEntrySeq;
+}
+
+function sectionToMobileTab(section: NavSection): MobileTab {
+  if (section === 'rss') return 'rss';
+  if (section === 'search') return 'search';
+  if (section === 'settings' || section === 'logs') return 'more';
+  return 'torrents';
+}
+
+function parseOverlayState(raw: unknown): MobileOverlayV3 {
+  if (!raw || typeof raw !== 'object') return { kind: 'none' };
+  const o = raw as Record<string, unknown>;
+  if (o.kind === 'detail' && typeof o.hash === 'string' && o.hash.trim()) {
+    const tab =
+      typeof o.tab === 'string' && VALID_INSPECTOR_TABS.includes(o.tab as InspectorTab)
+        ? (o.tab as InspectorTab)
+        : undefined;
+    return { kind: 'detail', hash: o.hash.trim(), tab };
+  }
+  if (o.kind === 'add') return { kind: 'add' };
+  if (o.kind === 'settings') return { kind: 'settings' };
+  if (o.kind === 'logs') return { kind: 'logs' };
+  return { kind: 'none' };
+}
+
+function readQbHistoryState(raw: unknown): QbHistoryState | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const s = raw as Record<string, unknown>;
+  if (s.qbNav !== true) return null;
+  const section: NavSection =
+    typeof s.section === 'string' && VALID_SECTIONS.includes(s.section as NavSection)
+      ? (s.section as NavSection)
+      : 'torrents';
+  const mobileTab: MobileTab =
+    typeof s.mobileTab === 'string' && VALID_MOBILE_TABS.includes(s.mobileTab as MobileTab)
+      ? (s.mobileTab as MobileTab)
+      : sectionToMobileTab(section);
+  const entryId = typeof s.entryId === 'number' && Number.isFinite(s.entryId) ? s.entryId : 0;
+  return {
+    qbNav: true,
+    entryId,
+    section,
+    mobileTab,
+    overlay: parseOverlayState(s.overlay),
+    prevOverlay: parseOverlayState(s.prevOverlay),
+    pushedOverlay: Boolean(s.pushedOverlay),
+  };
+}
+
+function getCleanLiveUrl(): string {
+  const pathname = window.location.pathname || '/';
+  const params = new URLSearchParams(window.location.search || '');
+  for (const key of ROUTE_QUERY_KEYS) {
+    params.delete(key);
+  }
+  const qs = params.toString();
+  return qs ? `${pathname}?${qs}` : pathname;
+}
+
+function hasExplicitUrlRoute(): boolean {
+  if (window.location.hash && window.location.hash !== '#') return true;
+  const searchParams = new URLSearchParams(window.location.search || '');
+  return (
+    searchParams.has('detail') ||
+    searchParams.has('modal') ||
+    searchParams.has('filter') ||
+    searchParams.has('view') ||
+    searchParams.has('wave') ||
+    searchParams.has('theme') ||
+    searchParams.has('scroll')
+  );
+}
+
+function safeReplaceState(state: unknown, url: string): void {
+  try {
+    window.history.replaceState(state, '', url);
+  } catch {
+    // ignore History API restrictions in sandboxed frames
+  }
+}
+
+function safePushState(state: unknown, url: string): void {
+  try {
+    window.history.pushState(state, '', url);
+  } catch {
+    // ignore History API restrictions in sandboxed frames
+  }
+}
+
+function routeToLiveOverlay(route: ParsedV3Route): MobileOverlayV3 {
+  if (route.detailHash) {
+    return { kind: 'detail', hash: route.detailHash, tab: route.detailTab };
+  }
+  if (route.modalAdd) return { kind: 'add' };
+  if (route.section === 'settings') return { kind: 'settings' };
+  if (route.section === 'logs') return { kind: 'logs' };
+  return { kind: 'none' };
+}
+
 export const App: React.FC = () => {
   const viewportMode = useViewportMode();
   const initialRoute = useMemo(() => parseV3Hash(), []);
+  const initialExplicitUrl = useMemo(() => hasExplicitUrlRoute(), []);
+  const initialHistoryState = useMemo(
+    () =>
+      !(import.meta.env.DEV && initialRoute.isMock) && !initialExplicitUrl
+        ? readQbHistoryState(window.history.state)
+        : null,
+    [initialRoute.isMock, initialExplicitUrl],
+  );
 
   const dataMode = useQbtStore((s) => s.dataMode);
   const torrents = useQbtStore((s) => s.torrents);
@@ -194,15 +344,33 @@ export const App: React.FC = () => {
   const [probeError, setProbeError] = useState<string | null>(null);
   const [probeRetryNonce, setProbeRetryNonce] = useState(0);
 
-  const [activeSection, setActiveSection] = useState<NavSection>(initialRoute.section);
-  const [mobileTab, setMobileTab] = useState<MobileTab>(initialRoute.mobileTab);
-  const [showAddModal, setShowAddModal] = useState<boolean>(Boolean(initialRoute.modalAdd));
+  const [activeSection, setActiveSection] = useState<NavSection>(
+    initialHistoryState?.section ?? initialRoute.section,
+  );
+  const [mobileTab, setMobileTab] = useState<MobileTab>(
+    initialHistoryState?.mobileTab ?? initialRoute.mobileTab,
+  );
+  const [showAddModal, setShowAddModal] = useState<boolean>(
+    initialHistoryState ? initialHistoryState.overlay.kind === 'add' : Boolean(initialRoute.modalAdd),
+  );
   const [mobileSheetHash, setMobileSheetHash] = useState<string | null>(null);
   const [freezeWave, setFreezeWave] = useState<boolean>(Boolean(initialRoute.freeze));
   const [mobileScrollTop, setMobileScrollTop] = useState<number | undefined>(
     initialRoute.scrollTop,
   );
-  const [mobileOverlay, setMobileOverlay] = useState<MobileOverlayV3>({ kind: 'none' });
+  const [mobileOverlay, setMobileOverlay] = useState<MobileOverlayV3>(
+    initialHistoryState?.overlay ?? { kind: 'none' },
+  );
+
+  const isMockModeRef = useRef(isMockMode);
+  isMockModeRef.current = isMockMode;
+  const activeSectionRef = useRef(activeSection);
+  activeSectionRef.current = activeSection;
+  const mobileTabRef = useRef(mobileTab);
+  mobileTabRef.current = mobileTab;
+  const mobileOverlayRef = useRef(mobileOverlay);
+  mobileOverlayRef.current = mobileOverlay;
+  const lastBackedEntryIdRef = useRef<number | null>(null);
 
   const buildHash = useCallback(
     (path: string, extra?: string) => {
@@ -219,17 +387,12 @@ export const App: React.FC = () => {
     [isMockMode],
   );
 
-  const applyRouteState = useCallback((route: ParsedV3Route) => {
+  const applyRouteState = useCallback((route: ParsedV3Route, preserveLiveHistory = false) => {
     const store = useQbtStore.getState();
 
     const nextMock = import.meta.env.DEV ? route.isMock : false;
     if (import.meta.env.DEV) setMockNetworkBlocked(nextMock);
     setIsMockMode(nextMock);
-    setActiveSection(route.section);
-    setMobileTab(route.mobileTab);
-    setShowAddModal(Boolean(route.modalAdd));
-    setFreezeWave(Boolean(route.freeze));
-    setMobileScrollTop(route.scrollTop);
 
     if (route.theme) store.setThemePref(route.theme);
     if (route.view) store.setViewMode(route.view);
@@ -237,6 +400,11 @@ export const App: React.FC = () => {
     store.setFilterDrawerOpen(Boolean(route.filterOpen));
 
     if (import.meta.env.DEV && route.isMock) {
+      setActiveSection(route.section);
+      setMobileTab(route.mobileTab);
+      setShowAddModal(Boolean(route.modalAdd));
+      setFreezeWave(Boolean(route.freeze));
+      setMobileScrollTop(route.scrollTop);
       setAuthState(route.isLoginPath ? 'unauthenticated' : 'authenticated');
       void store.loadDataset(route.dataset ?? 'reference').then(() => {
         if (route.dlBytes !== undefined || route.upBytes !== undefined) {
@@ -281,37 +449,104 @@ export const App: React.FC = () => {
       return;
     }
 
-    // Live mode navigation sync (supports deep-link detail=<hash> and popstate back navigation)
-    if (route.detailHash) {
-      store.openDetail(route.detailHash, route.detailTab);
-      setMobileOverlay({ kind: 'detail', hash: route.detailHash, tab: route.detailTab });
-    } else if (route.modalAdd) {
-      store.closeDetail();
-      setMobileOverlay({ kind: 'add' });
-    } else if (route.section === 'settings') {
-      store.closeDetail();
-      setMobileOverlay({ kind: 'settings' });
-    } else if (route.section === 'logs') {
-      store.closeDetail();
-      setMobileOverlay({ kind: 'logs' });
+    // Live mode: keep URL clean (never expose #/torrents?detail=... in address bar so mobile refresh
+    // always requests the clean root document instead of paths rejected by qBittorrent's static server).
+    setFreezeWave(false);
+    setMobileScrollTop(route.scrollTop);
+
+    const existingState = preserveLiveHistory ? readQbHistoryState(window.history.state) : null;
+    if (existingState) {
+      setActiveSection(existingState.section);
+      setMobileTab(existingState.mobileTab);
+      setMobileOverlay(existingState.overlay);
+      setShowAddModal(existingState.overlay.kind === 'add');
+      if (existingState.overlay.kind === 'detail') {
+        store.openDetail(existingState.overlay.hash, existingState.overlay.tab);
+      } else {
+        store.closeDetail();
+      }
+      const cleanUrl = getCleanLiveUrl();
+      if (
+        window.location.hash ||
+        `${window.location.pathname || '/'}${window.location.search}` !== cleanUrl
+      ) {
+        safeReplaceState(existingState, cleanUrl);
+      }
+      return;
+    }
+
+    const nextOverlay = routeToLiveOverlay(route);
+    setActiveSection(route.section);
+    setMobileTab(route.mobileTab);
+    setShowAddModal(Boolean(route.modalAdd));
+    setMobileOverlay(nextOverlay);
+    if (nextOverlay.kind === 'detail') {
+      store.openDetail(nextOverlay.hash, nextOverlay.tab);
     } else {
       store.closeDetail();
-      setMobileOverlay({ kind: 'none' });
     }
+
+    const baseState: QbHistoryState = {
+      qbNav: true,
+      entryId: nextHistoryEntryId(),
+      section: route.section,
+      mobileTab: route.mobileTab,
+      overlay: nextOverlay,
+      prevOverlay: { kind: 'none' },
+      pushedOverlay: false,
+    };
+    safeReplaceState(baseState, getCleanLiveUrl());
   }, []);
 
   // Apply initial route on mount & respond to browser back/forward (popstate + hashchange)
   useEffect(() => {
-    applyRouteState(initialRoute);
-  }, [applyRouteState, initialRoute]);
+    applyRouteState(initialRoute, !initialExplicitUrl);
+  }, [applyRouteState, initialRoute, initialExplicitUrl]);
 
   useEffect(() => {
-    const onNav = () => applyRouteState(parseV3Hash());
-    window.addEventListener('hashchange', onNav);
-    window.addEventListener('popstate', onNav);
+    const onHashChange = () => {
+      applyRouteState(parseV3Hash(), false);
+    };
+    const onPopState = (event: PopStateEvent) => {
+      if (!(import.meta.env.DEV && isMockModeRef.current)) {
+        lastBackedEntryIdRef.current = null;
+        const st = readQbHistoryState(event.state ?? window.history.state);
+        if (st) {
+          setActiveSection(st.section);
+          setMobileTab(st.mobileTab);
+          setMobileOverlay(st.overlay);
+          setShowAddModal(st.overlay.kind === 'add');
+          const store = useQbtStore.getState();
+          if (st.overlay.kind === 'detail') {
+            store.openDetail(st.overlay.hash, st.overlay.tab);
+          } else {
+            store.closeDetail();
+          }
+          const cleanUrl = getCleanLiveUrl();
+          if (
+            window.location.hash ||
+            `${window.location.pathname || '/'}${window.location.search}` !== cleanUrl
+          ) {
+            safeReplaceState(st, cleanUrl);
+          }
+          return;
+        }
+        if (hasExplicitUrlRoute()) {
+          applyRouteState(parseV3Hash(), false);
+          return;
+        }
+        setMobileOverlay({ kind: 'none' });
+        setShowAddModal(false);
+        useQbtStore.getState().closeDetail();
+        return;
+      }
+      applyRouteState(parseV3Hash(), false);
+    };
+    window.addEventListener('hashchange', onHashChange);
+    window.addEventListener('popstate', onPopState);
     return () => {
-      window.removeEventListener('hashchange', onNav);
-      window.removeEventListener('popstate', onNav);
+      window.removeEventListener('hashchange', onHashChange);
+      window.removeEventListener('popstate', onPopState);
     };
   }, [applyRouteState]);
 
@@ -331,6 +566,8 @@ export const App: React.FC = () => {
 
     setUnauthorizedHandler(() => {
       useQbtStore.getState().resetLiveSession();
+      setMobileOverlay({ kind: 'none' });
+      setShowAddModal(false);
       setAuthNotice('会话已失效或已被服务端终止，请重新登录。');
       setAuthState('unauthenticated');
     });
@@ -521,7 +758,20 @@ export const App: React.FC = () => {
       setProbeError(null);
       setAuthState('authenticated');
       setActiveSection('torrents');
-      window.location.hash = buildHash('torrents');
+      setMobileTab('torrents');
+      setMobileOverlay({ kind: 'none' });
+      setShowAddModal(false);
+      lastBackedEntryIdRef.current = null;
+      const baseState: QbHistoryState = {
+        qbNav: true,
+        entryId: nextHistoryEntryId(),
+        section: 'torrents',
+        mobileTab: 'torrents',
+        overlay: { kind: 'none' },
+        prevOverlay: { kind: 'none' },
+        pushedOverlay: false,
+      };
+      safeReplaceState(baseState, getCleanLiveUrl());
       return { ok: true };
     },
     [isMockMode, buildHash],
@@ -534,8 +784,151 @@ export const App: React.FC = () => {
     }
     setAuthNotice(null);
     setAuthState('unauthenticated');
-    window.location.hash = buildHash('login');
+    setActiveSection('torrents');
+    setMobileTab('torrents');
+    setMobileOverlay({ kind: 'none' });
+    setShowAddModal(false);
+    lastBackedEntryIdRef.current = null;
+    if (import.meta.env.DEV && isMockMode) {
+      window.location.hash = buildHash('login');
+    } else {
+      const baseState: QbHistoryState = {
+        qbNav: true,
+        entryId: nextHistoryEntryId(),
+        section: 'torrents',
+        mobileTab: 'torrents',
+        overlay: { kind: 'none' },
+        prevOverlay: { kind: 'none' },
+        pushedOverlay: false,
+      };
+      safeReplaceState(baseState, getCleanLiveUrl());
+    }
   }, [isMockMode, buildHash]);
+
+  const handleMobileTabChange = useCallback(
+    (tab: MobileTab) => {
+      setMobileTab(tab);
+      setMobileOverlay({ kind: 'none' });
+      lastBackedEntryIdRef.current = null;
+      if (import.meta.env.DEV && isMockModeRef.current) {
+        safeReplaceState(null, buildHash(tab));
+        return;
+      }
+      const nextState: QbHistoryState = {
+        qbNav: true,
+        entryId: nextHistoryEntryId(),
+        section: tab === 'more' ? 'torrents' : tab,
+        mobileTab: tab,
+        overlay: { kind: 'none' },
+        prevOverlay: { kind: 'none' },
+        pushedOverlay: false,
+      };
+      safeReplaceState(nextState, getCleanLiveUrl());
+    },
+    [buildHash],
+  );
+
+  const handleMobileOverlayChange = useCallback(
+    (next: MobileOverlayV3) => {
+      if (import.meta.env.DEV && isMockModeRef.current) {
+        setMobileOverlay(next);
+        if (next.kind === 'detail') {
+          const extra =
+            next.tab && next.tab !== 'general'
+              ? `detail=${encodeURIComponent(next.hash)}&tab=${next.tab}`
+              : `detail=${encodeURIComponent(next.hash)}`;
+          safePushState({ qbOverlay: true }, buildHash('torrents', extra));
+        } else if (next.kind === 'add') {
+          safePushState({ qbOverlay: true }, buildHash('torrents', 'modal=add'));
+        } else if (next.kind === 'settings') {
+          safePushState({ qbOverlay: true }, buildHash('settings'));
+        } else if (next.kind === 'logs') {
+          safePushState({ qbOverlay: true }, buildHash('logs'));
+        } else {
+          const st = window.history.state as { qbOverlay?: boolean } | null;
+          if (st?.qbOverlay) {
+            window.history.back();
+          } else {
+            safeReplaceState(null, buildHash(mobileTabRef.current));
+          }
+        }
+        return;
+      }
+
+      const cleanUrl = getCleanLiveUrl();
+      if (next.kind !== 'none') {
+        const prevOverlay = mobileOverlayRef.current;
+        const currTab = mobileTabRef.current;
+        const nextSection: NavSection =
+          next.kind === 'settings'
+            ? 'settings'
+            : next.kind === 'logs'
+              ? 'logs'
+              : activeSectionRef.current;
+        setMobileOverlay(next);
+        lastBackedEntryIdRef.current = null;
+        const pushedState: QbHistoryState = {
+          qbNav: true,
+          entryId: nextHistoryEntryId(),
+          section: nextSection,
+          mobileTab: currTab,
+          overlay: next,
+          prevOverlay,
+          pushedOverlay: true,
+        };
+        safePushState(pushedState, cleanUrl);
+        return;
+      }
+
+      const st = readQbHistoryState(window.history.state);
+      if (st?.pushedOverlay) {
+        if (lastBackedEntryIdRef.current === st.entryId) return;
+        lastBackedEntryIdRef.current = st.entryId;
+        setMobileOverlay(st.prevOverlay);
+        window.history.back();
+      } else {
+        setMobileOverlay({ kind: 'none' });
+        const baseState: QbHistoryState = {
+          qbNav: true,
+          entryId: nextHistoryEntryId(),
+          section: activeSectionRef.current,
+          mobileTab: mobileTabRef.current,
+          overlay: { kind: 'none' },
+          prevOverlay: { kind: 'none' },
+          pushedOverlay: false,
+        };
+        safeReplaceState(baseState, cleanUrl);
+      }
+    },
+    [buildHash],
+  );
+
+  const handleDesktopSectionSelect = useCallback(
+    (sec: NavSection) => {
+      const prevSection = activeSectionRef.current;
+      setActiveSection(sec);
+      setMobileTab(sectionToMobileTab(sec));
+      if (import.meta.env.DEV && isMockModeRef.current) {
+        window.location.hash = buildHash(sec);
+        return;
+      }
+      const nextState: QbHistoryState = {
+        qbNav: true,
+        entryId: nextHistoryEntryId(),
+        section: sec,
+        mobileTab: sectionToMobileTab(sec),
+        overlay: { kind: 'none' },
+        prevOverlay: { kind: 'none' },
+        pushedOverlay: false,
+      };
+      if (sec !== prevSection) {
+        safePushState(nextState, getCleanLiveUrl());
+      } else {
+        safeReplaceState(nextState, getCleanLiveUrl());
+      }
+    },
+    [buildHash],
+  );
 
   // Checking existing session (prevents login flash when SID cookie is valid)
   if (authState === 'checking') {
@@ -611,35 +1004,9 @@ export const App: React.FC = () => {
     return (
       <MobileShellV3
         activeTab={mobileTab}
-        onChangeTab={(tab) => {
-          setMobileTab(tab);
-          setMobileOverlay({ kind: 'none' });
-          window.history.replaceState(null, '', buildHash(tab));
-        }}
+        onChangeTab={handleMobileTabChange}
         overlay={mobileOverlay}
-        onChangeOverlay={(next) => {
-          setMobileOverlay(next);
-          if (next.kind === 'detail') {
-            const extra =
-              next.tab && next.tab !== 'general'
-                ? `detail=${encodeURIComponent(next.hash)}&tab=${next.tab}`
-                : `detail=${encodeURIComponent(next.hash)}`;
-            window.history.pushState({ qbOverlay: true }, '', buildHash('torrents', extra));
-          } else if (next.kind === 'add') {
-            window.history.pushState({ qbOverlay: true }, '', buildHash('torrents', 'modal=add'));
-          } else if (next.kind === 'settings') {
-            window.history.pushState({ qbOverlay: true }, '', buildHash('settings'));
-          } else if (next.kind === 'logs') {
-            window.history.pushState({ qbOverlay: true }, '', buildHash('logs'));
-          } else {
-            const st = window.history.state as { qbOverlay?: boolean } | null;
-            if (st?.qbOverlay) {
-              window.history.back();
-            } else {
-              window.history.replaceState(null, '', buildHash(mobileTab));
-            }
-          }
-        }}
+        onChangeOverlay={handleMobileOverlayChange}
         filteredTorrents={filteredTorrents}
         onLogout={() => {
           void handleLogout();
@@ -656,10 +1023,7 @@ export const App: React.FC = () => {
     <DesktopTabletShellV3
       mode={viewportMode}
       activeSection={activeSection}
-      onSelectSection={(sec) => {
-        setActiveSection(sec);
-        window.location.hash = buildHash(sec);
-      }}
+      onSelectSection={handleDesktopSectionSelect}
       filteredTorrents={filteredTorrents}
       resolvedTheme={resolvedTheme}
       onToggleTheme={toggleLightDark}

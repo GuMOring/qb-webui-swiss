@@ -29,7 +29,13 @@ export class AppErrorBoundary extends React.Component<
 
   handleRecover = () => {
     try {
-      window.location.hash = '#/torrents';
+      const pathname = window.location.pathname || '/';
+      const params = new URLSearchParams(window.location.search || '');
+      params.delete('detail');
+      params.delete('tab');
+      params.delete('modal');
+      const qs = params.toString();
+      window.history.replaceState(null, '', qs ? `${pathname}?${qs}` : pathname);
     } catch {
       // ignore
     }
